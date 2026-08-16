@@ -1,0 +1,5 @@
+# 测试证据日志（含用户名/机器名，不入库）
+test-delegation/evidence.txt
+
+# Qoder 工作区内部标记
+.aicoding-chat-workspace
