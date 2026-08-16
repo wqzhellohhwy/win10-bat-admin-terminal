@@ -1,8 +1,20 @@
 [Console]::OutputEncoding=[System.Text.UTF8Encoding]::new()
-$wt = 'C:\Users\53518\AppData\Local\Microsoft\WindowsApps\wt.exe'
-$ev = 'c:\Users\53518\Documents\Qoder\2026-08-16\chat-1\test-delegation\evidence.txt'
-$bat1 = 'c:\Users\53518\Documents\Qoder\2026-08-16\chat-1\test-delegation\delegation-test.bat'
-$bat2 = 'C:\Users\53518\AppData\Local\Temp\test delegation\space-test.bat'
+$wt = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\wt.exe'
+$ev = Join-Path $PSScriptRoot 'evidence.txt'
+$bat1 = Join-Path $PSScriptRoot 'delegation-test.bat'
+# 含空格路径用例：临时目录自生成（不依赖仓库外文件）
+$spDir = Join-Path $env:TEMP 'test delegation'
+$bat2 = Join-Path $spDir 'space-test.bat'
+New-Item -ItemType Directory -Path $spDir -Force | Out-Null
+$spLines = @(
+    '@echo off',
+    "echo [%date% %time%] SPACE-START user=%USERNAME% >> `"$ev`"",
+    "whoami >> `"$ev`"",
+    'timeout /t 10 /nobreak >nul',
+    "echo [%date% %time%] SPACE-END >> `"$ev`"",
+    'exit /b 0'
+)
+Set-Content -Path $bat2 -Value ($spLines -join "`r`n") -Encoding ASCII
 function SnapWT { (Get-Process WindowsTerminal -ErrorAction SilentlyContinue | Measure-Object).Count }
 
 Write-Output ("WT 实例数(前): " + (SnapWT))

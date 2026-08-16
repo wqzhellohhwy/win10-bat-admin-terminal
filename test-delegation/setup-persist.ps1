@@ -1,6 +1,11 @@
 [Console]::OutputEncoding=[System.Text.UTF8Encoding]::new()
 Write-Output '=== 创建开机常驻任务 (HIGHEST) ==='
-schtasks /create /tn "QoderWTPersist" /tr "C:\Users\53518\AppData\Local\Microsoft\WindowsApps\wt.exe" /sc onstart /delay 0000:10 /rl HIGHEST /f 2>&1
+$wtPath = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\wt.exe'
+if (-not (Test-Path $wtPath)) {
+    Write-Error "wt.exe 未找到: $wtPath （请确认 Windows Terminal 已从 Microsoft Store 安装）"
+    exit 1
+}
+schtasks /create /tn "QoderWTPersist" /tr "$wtPath" /sc onstart /delay 0000:10 /rl HIGHEST /f 2>&1
 Write-Output '=== 手动触发 ==='
 schtasks /run /tn "QoderWTPersist" 2>&1
 Start-Sleep 8

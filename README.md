@@ -15,7 +15,7 @@
 
 1. **默认终端委托未启用**：`HKCU\Console\DelegationConsole` / `DelegationTerminal` 缺失，conhost 不委托任何控制台给 Windows Terminal（补写 `{574e775e-4f2a-5b96-ac1e-5d41440e5ad2}` 修复普通权限场景）。
 2. **Windows 10 平台限制（不可配置修复）**：conhost 委托机制对 UAC 提升（高完整性）的控制台**不生效**——实测高 IL 启动 cmd 仅产生 conhost、无 WindowsTerminal 进程；仅内置 Administrator 且关闭 Admin Approval Mode 时原生委托生效（官方 issue [microsoft/terminal#15546](https://github.com/microsoft/terminal/issues/15546)，标记 Duplicate 未修复）。与注册表委托值、WT 是否已提升运行均无关。
-3. **`.cmd` 文件关联被劫持**：本机 `.cmd` 关联为 Notepad++，ShellExecute 直接执行 `.cmd` 中转文件会被编辑器打开而非运行——这否决了"中转脚本"路线，最终采用 wt.exe 直连。
+3. **`.cmd` 文件关联劫持风险**：ShellExecute 直接执行 `.cmd` 中转文件时走文件关联；若关联被第三方编辑器（如 Notepad++）劫持，脚本会被编辑器打开而非运行——这否决了"中转脚本"路线，最终采用 wt.exe 直连（`.exe` 不经文件关联，天然免疫）。
 
 ### 方案演进
 
@@ -35,11 +35,11 @@
 
 ## 技术栈
 
-- Windows 10 22H2（build 19045.6456，Home China）
-- Windows Terminal 1.24（Store 版，`elevate` profile 机制）
+- Windows 10 22H2 及以上（需安装 2023-05-23 的 KB5026435，OS build ≥ 19045.3031，默认终端委托机制的前提）
+- Windows Terminal 1.24+（Store 版，`elevate` profile 机制）
 - PowerShell 7（pwsh，脚本/测试）、cmd/bat（测试载体）
 - 注册表：`HKLM\SOFTWARE\Classes\batfile|cmdfile\shell\runas\command`
-- Windows 任务计划程序（schtasks，仅用于低 IL 对照测试）
+- Windows 任务计划程序（schtasks，仅用于可选常驻方案）
 
 ## 快速开始
 
@@ -56,7 +56,7 @@ pwsh -NoProfile -File .\test-delegation\apply-plan1.ps1
 # 3. 读回验证
 reg query "HKLM\SOFTWARE\Classes\batfile\shell\runas\command" /ve
 reg query "HKLM\SOFTWARE\Classes\cmdfile\shell\runas\command" /ve
-# 期望值: "C:\Users\<用户>\AppData\Local\Microsoft\WindowsApps\wt.exe" cmd /c "%1"
+# 期望值: "%LOCALAPPDATA%\Microsoft\WindowsApps\wt.exe" cmd /c "%1"（脚本自动解析实际路径）
 
 # 4. 实测：右键任意 .bat → 以管理员身份运行 → 应直接弹出管理员版 Windows Terminal
 ```
@@ -67,11 +67,11 @@ reg query "HKLM\SOFTWARE\Classes\cmdfile\shell\runas\command" /ve
 
 | 备份文件 | 还原目标 |
 |---|---|
-| `batfile-runas-backup-20260816.reg` | batfile runas 原始状态（第三方 cmd /C 覆盖版） |
-| `cmdfile-runas-backup-20260816.reg` | cmdfile runas 原始状态 |
-| `batfile-runas-relay-backup-20260816.reg` | batfile 中转脚本版（已废弃方案的中间态） |
-| `cmdfile-runas-relay-backup-20260816.reg` | cmdfile 中转脚本版 |
+| `batfile-runas-pre-wt-backup.reg` | batfile runas 部署前状态（部署脚本每次自动生成） |
+| `cmdfile-runas-pre-wt-backup.reg` | cmdfile runas 部署前状态（部署脚本每次自动生成） |
 | `HKCU-Console-backup-20260816.reg` | 默认终端委托值写入前的 HKCU\Console 全键 |
+
+> 仓库内其余 `*-backup-20260816.reg` 为本项目开发过程的历史状态备份（原始第三方覆盖版、已废弃中转版），仅存档保留。
 
 ## 使用方法与验证
 
@@ -98,9 +98,9 @@ pwsh -NoProfile -File .\test-delegation\test-reuse.ps1   # 常驻实例复用计
 > 注意：Windows Terminal 为"进程=窗口"架构，**不支持无窗口后台常驻**；常驻必然在任务栏保留窗口，按体验权衡自行决定是否启用。
 
 ```powershell
-# 启用（开机 10 秒后自动拉起管理员 WT）
-schtasks /create /tn "QoderWTPersist" /tr "C:\Users\<用户>\AppData\Local\Microsoft\WindowsApps\wt.exe" /sc onstart /delay 0000:10 /rl HIGHEST /f
-# 停用（已默认停用）
+# 启用（开机 10 秒后自动拉起管理员 WT；%LOCALAPPDATA% 由部署脚本 setup-persist.ps1 自动解析）
+# 推荐直接运行: pwsh -NoProfile -File .\test-delegation\setup-persist.ps1
+# 停用（默认停用）
 pwsh -NoProfile -File .\test-delegation\rollback-persist.ps1
 ```
 
@@ -108,16 +108,14 @@ pwsh -NoProfile -File .\test-delegation\rollback-persist.ps1
 
 ```
 ├── README.md
-├── *.reg                              # 注册表备份（部署前后各状态）
+├── *.reg                              # 注册表备份（pre-wt-backup 为部署脚本动态生成，其余为历史存档）
 └── test-delegation/
-    ├── apply-plan1.ps1                # 方案1部署：备份 + 写入 wt 直连 + 读回验证
-    ├── delegation-test.bat            # 测试载体：写证据文件 + whoami + 保活
+    ├── apply-plan1.ps1                # 方案1部署：动态解析 wt 路径 + 导出备份 + 写入 + 读回验证
+    ├── delegation-test.bat            # 测试载体：写证据文件 + whoami + 保活（%~dp0 相对自身）
     ├── evidence.txt                   # 测试证据日志（含机器信息，不入库）
-    ├── test-bc.ps1                    # 低IL对照(schtasks LIMITED) + WT提升后委托检测
-    ├── test-d*.ps1                    # 委托链路逐环节定位（d~d7）
-    ├── test-plan1.ps1                 # 方案1回归：无空格/含空格路径双用例
+    ├── test-plan1.ps1                 # 回归测试：无空格/含空格路径双用例（含空格用例自生成）
     ├── test-reuse.ps1                 # 常驻实例复用检测 + 计时
-    ├── setup-persist.ps1              # 常驻任务创建与验证
+    ├── setup-persist.ps1              # 常驻任务创建（动态解析 wt 路径）与验证
     └── rollback-persist.ps1           # 常驻任务回滚
 ```
 

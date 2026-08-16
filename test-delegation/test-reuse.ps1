@@ -1,7 +1,7 @@
 [Console]::OutputEncoding=[System.Text.UTF8Encoding]::new()
-$wt = 'C:\Users\53518\AppData\Local\Microsoft\WindowsApps\wt.exe'
-$ev = 'c:\Users\53518\Documents\Qoder\2026-08-16\chat-1\test-delegation\evidence.txt'
-$bat1 = 'c:\Users\53518\Documents\Qoder\2026-08-16\chat-1\test-delegation\delegation-test.bat'
+$wt = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\wt.exe'
+$ev = Join-Path $PSScriptRoot 'evidence.txt'
+$bat1 = Join-Path $PSScriptRoot 'delegation-test.bat'
 function SnapCount { (Get-Process WindowsTerminal -ErrorAction SilentlyContinue | Measure-Object).Count }
 $beforeCount = SnapCount
 $n = (Get-Content $ev).Count
