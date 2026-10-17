@@ -118,27 +118,6 @@ pwsh -NoProfile -File .\test-delegation\apply-wt-direct.ps1 -Rollback
 > 副作用：该 ProgId 的**所有**「打开」调用都会经由 Windows Terminal（不只是双击 `.ps1`）。
 > 只写 `HKCU`，仅影响当前用户，可完整回滚。
 
-### 场景三：给 .ps1 的右键菜单加「以管理员身份运行」（当前用户，无需管理员）
-
-```powershell
-# 部署（写 HKCU 的 runas 动词；-Test 会弹一次提权窗口做实测）
-pwsh -NoProfile -File .\test-delegation\add-ps1-runas.ps1 -Test
-
-# 回滚（右键项随之消失）
-pwsh -NoProfile -File .\test-delegation\add-ps1-runas.ps1 -Rollback
-```
-
-背景：`.ps1` 的关联 ProgId 是 `Applications\pwsh.exe`，它**默认只有 `open` 动词**。
-缺 `runas` 动词时，用 RunAs 调用 `.ps1` 会**静默失败**——实测返回一个 `cmd` 进程、1 秒内退出、
-脚本既不执行也不报错（极难排查），右键菜单里也没有这一项。
-补齐后右键出现带 UAC 盾牌的「以管理员身份运行」，实测脚本被执行且内部 `elevated=True`。
-
-注意两点：
-
-- 动词加在**当前 `.ps1` 关联所指向的 ProgId** 上。若以后把 `.ps1` 关联改成别的程序，
-  需要把动词加到新 ProgId（或改用 `SystemFileAssociations\.ps1`）。
-- 提权启动的进程**工作目录不是脚本目录**，脚本内请自行 `Set-Location $PSScriptRoot`。
-
 ### 回滚（场景一）
 
 双击导入任一备份 .reg 即可还原对应状态：
@@ -208,7 +187,6 @@ pwsh -NoProfile -File .\test-delegation\rollback-persist.ps1
     ├── apply-plan1.ps1                # 场景一：batfile/cmdfile runas 直连 wt（动态解析 wt 路径 + 导出备份 + 写入 + 读回验证）
     ├── apply-wt-direct.ps1            # 场景二：.ps1 打开动作改 wt 直连（导出备份 + 部署自测 + -Rollback）
     ├── diagnose-delegation.ps1        # 诊断：委托生效位置/GUID 有效性/实例数 → 预测并可选实测（只读）
-    ├── add-ps1-runas.ps1              # 场景三：给 .ps1 补 runas 动词（右键「以管理员身份运行」）-Rollback/-WhatIf/-Test
     ├── delegation-test.bat            # 测试载体：写证据文件 + whoami + 保活（%~dp0 相对自身）
     ├── evidence.txt                   # 测试证据日志（含机器信息，不入库）
     ├── test-plan1.ps1                 # 回归测试：无空格/含空格路径双用例（含空格用例自生成）
