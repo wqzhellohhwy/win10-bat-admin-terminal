@@ -1,5 +1,11 @@
 # 测试证据日志（含用户名/机器名，不入库）
 test-delegation/evidence.txt
+test-delegation/_diag_probe.log
+
+# 部署脚本动态生成的注册表备份（含机器特定路径，不入库）
+batfile-runas-pre-wt-backup.reg
+cmdfile-runas-pre-wt-backup.reg
+pwsh-open-command-backup.reg
 
 # Qoder 工作区内部标记
 .aicoding-chat-workspace
